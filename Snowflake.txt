@@ -1,0 +1,107 @@
+CREATE DATABASE RETAIL;
+CREATE SCHEMA RAW;
+CREATE SCHEMA VALIDATED;
+CREATE SCHEMA CURATED;
+CREATE SCHEMA ANALYTICS;
+
+CREATE TABLE raw.customers_masters (
+    customer_id STRING,
+    customer_name STRING,
+    email STRING,
+    phone STRING,
+    gender STRING,
+    age STRING,
+    city STRING,
+    state STRING,
+    loyalty_tier STRING,
+    signup_date STRING,
+    status STRING
+);
+
+CREATE TABLE raw.sales_masters (
+    txn_id STRING,
+    customer_id STRING,
+    store_id STRING,
+    product_id STRING,
+    txn_timestamp STRING,
+    channel STRING,
+    payment_mode STRING,
+    quantity STRING,
+    unit_price STRING,
+    discount_amount STRING,
+    total_amount STRING,
+    is_return STRING,
+    is_flagged STRING
+);
+
+CREATE TABLE raw.products_masters (
+    product_id STRING,
+    product_name STRING,
+    category STRING,
+    sub_category STRING,
+    brand STRING,
+    cost_price STRING,
+    selling_price STRING,
+    status STRING
+);
+
+CREATE TABLE raw.inventory_masters (
+    store_id STRING,
+    product_id STRING,
+    available_qty STRING,
+    reorder_level STRING,
+    last_restock_date STRING
+);
+
+CREATE ROLE ADMIN;
+CREATE ROLE TN_ANALYST;
+CREATE ROLE KA_ANALYST;
+
+GRANT ROLE ADMIN TO USER SaroSandhiya;
+GRANT ROLE TN_ANALYST TO USER SaroSandhiya;
+GRANT ROLE KA_ANALYST TO USER SaroSandhiya;
+
+CREATE ROW ACCESS POLICY customer_state_policy
+AS (state STRING)
+RETURNS BOOLEAN ->
+CASE
+    WHEN CURRENT_ROLE() = 'ADMIN' THEN TRUE
+    WHEN CURRENT_ROLE() = 'TN_ANALYST' AND state = 'TN' THEN TRUE
+    WHEN CURRENT_ROLE() = 'KA_ANALYST' AND state = 'KA' THEN TRUE
+    ELSE FALSE
+END;
+
+ALTER TABLE VALIDATED.CUSTOMERS_MASTERS
+ADD ROW ACCESS POLICY customer_state_policy ON (state);
+
+USE ROLE ADMIN;
+SELECT * FROM VALIDATED.CUSTOMERS_MASTERS;
+
+USE ROLE TN_ANALYST;
+SELECT * FROM VALIDATED.CUSTOMERS_MASTERS;
+
+USE ROLE KA_ANALYST;
+SELECT * FROM VALIDATED.CUSTOMERS_MASTERS;
+
+
+CREATE OR REPLACE MASKING POLICY email_mask AS (val VARCHAR)
+RETURNS VARCHAR ->
+CASE
+    WHEN CURRENT_ROLE() IN ('ADMIN', 'DATA_ENGINEER') THEN val
+    ELSE CONCAT(SUBSTR(val,1,2),'****@****.com')
+END;
+
+CREATE OR REPLACE MASKING POLICY phone_mask AS (val VARCHAR)
+RETURNS VARCHAR ->
+CASE
+    WHEN CURRENT_ROLE() IN ('ADMIN', 'DATA_ENGINEER') THEN val
+    ELSE CONCAT('XXXXXX', RIGHT(val,4))
+END;
+
+ALTER TABLE validated.customers_masters
+MODIFY COLUMN email
+SET MASKING POLICY email_mask;
+
+ALTER TABLE validated.customers_masters
+MODIFY COLUMN phone
+SET MASKING POLICY phone_mask;
